@@ -224,6 +224,20 @@
       }
     }
 
+    .rate-item-card {
+      background: #f8fbf9;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .rate-item-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--brand-dark);
+      margin-bottom: 8px;
+    }
+
     .row {
       display: flex;
       flex-wrap: wrap;
@@ -594,8 +608,9 @@
             <div class="stat-num" id="numRecDel">0 / 0</div>
           </div>
           <div class="stat-card">
-            <div class="stat-lbl">আনুমানিক আয়</div>
+            <div class="stat-lbl">আনুমানিক আয় / লাভ</div>
             <div class="stat-num" id="numRev">₹0</div>
+            <div class="muted" id="numProfit" style="margin-top: 2px;">লাভ: ₹0</div>
           </div>
         </div>
 
@@ -623,7 +638,8 @@
                 <th>কর্মী</th>
                 <th>আইটেম</th>
                 <th>সংখ্যা</th>
-                <th>টাকা</th>
+                <th>বিক্রয় টাকা</th>
+                <th>আনুমানিক লাভ</th>
               </tr>
             </thead>
             <tbody id="tbodyFinalSales"></tbody>
@@ -634,10 +650,10 @@
       <div id="ownerTabMore" class="hidden">
         <div class="card">
           <h3 style="margin: 0 0 8px; font-size: 16px;">বিক্রয় রেট ও ক্রয় রেট সেটিংস (₹)</h3>
-          <div class="muted" style="margin-bottom: 8px;">14.2 কেজির জন্য বিক্রয় রেট A ও বিক্রয় রেট B আলাদা রাখা হয়েছে, এবং 19 কেজির একক রেট রয়েছে।</div>
+          <div class="muted" style="margin-bottom: 8px;">14.2 কেজির জন্য বিক্রয় রেট A ও বিক্রয় রেট B আলাদা রাখা হয়েছে, এবং প্রতিটি আইটেমের ক্রয় রেট ও বিক্রয় রেট আলাদাভাবে সেভ হয়।</div>
           <div class="grid-2" id="gridRates"></div>
           <div style="margin-top: 10px;">
-            <button type="button" class="btn-primary" onclick="saveRates()">রেট সেভ করুন</button>
+            <button type="button" class="btn-primary" onclick="saveRates()">বিক্রয় ও ক্রয় রেট সেভ করুন</button>
           </div>
           <div id="msgRates"></div>
         </div>
@@ -691,7 +707,6 @@
   </main>
 
   <script>
-    // Single stock items (14.2 কেজি and 19 কেজি are single stock items)
     const STOCK_ITEMS = [
       "14.2 কেজি",
       "19 কেজি",
@@ -708,7 +723,6 @@
       "Stove 3"
     ];
 
-    // Rate keys (14.2 কেজি has separate selling rates A & B; 19 কেজি has single rate)
     const RATE_KEYS = [
       "14.2 কেজি (বিক্রয় রেট A)",
       "14.2 কেজি (বিক্রয় রেট B)",
@@ -745,7 +759,23 @@
       "Stove 3": 2450
     };
 
-    // Version-independent persistent prefix so app updates keep data
+    const DEF_BUY_RATES = {
+      "14.2 কেজি (বিক্রয় রেট A)": 820,
+      "14.2 কেজি (বিক্রয় রেট B)": 820,
+      "19 কেজি": 1520,
+      "5 কেজি ডোমেস্টিক": 310,
+      "5 কেজি FTL": 370,
+      "10 কেজি composite": 650,
+      "10 কেজি FTL": 730,
+      "Hose 1.5 mtr": 120,
+      "Hose 1.2 mtr": 105,
+      "Commercial Hose": 250,
+      "Commercial Pressure Regulator": 720,
+      "Stove 1": 1050,
+      "Stove 2": 1450,
+      "Stove 3": 1850
+    };
+
     const PERSISTENT_PREFIX = "gas_agency_persistent_v1";
 
     let selRole = null;
@@ -779,42 +809,21 @@
       return `${PERSISTENT_PREFIX}::${ag}::${part}`;
     }
 
-    // Automatically migrates data from older versioned keys if present
     function migrateLegacyDataIfNeeded(ag, dt) {
       const legacyPrefixes = ["gas_app_v4", "gas_app_v3", "gas_mob_v1", "gas_sys_v2"];
-      const targetSecKey = pk(ag, "sec");
-      const targetRatesKey = pk(ag, "rates");
-      const targetDayKey = pk(ag, `day::${dt}`);
-
-      if (!localStorage.getItem(targetSecKey)) {
-        for (const lp of legacyPrefixes) {
-          const raw = localStorage.getItem(`${lp}::${ag}::sec`);
-          if (raw) {
-            localStorage.setItem(targetSecKey, raw);
-            break;
+      const parts = ["sec", "rates", "buy_rates", `day::${dt}`];
+      parts.forEach(part => {
+        const targetKey = pk(ag, part);
+        if (!localStorage.getItem(targetKey)) {
+          for (const lp of legacyPrefixes) {
+            const raw = localStorage.getItem(`${lp}::${ag}::${part}`);
+            if (raw) {
+              localStorage.setItem(targetKey, raw);
+              break;
+            }
           }
         }
-      }
-
-      if (!localStorage.getItem(targetRatesKey)) {
-        for (const lp of legacyPrefixes) {
-          const raw = localStorage.getItem(`${lp}::${ag}::rates`);
-          if (raw) {
-            localStorage.setItem(targetRatesKey, raw);
-            break;
-          }
-        }
-      }
-
-      if (!localStorage.getItem(targetDayKey)) {
-        for (const lp of legacyPrefixes) {
-          const raw = localStorage.getItem(`${lp}::${ag}::day::${dt}`);
-          if (raw) {
-            localStorage.setItem(targetDayKey, raw);
-            break;
-          }
-        }
-      }
+      });
     }
 
     function loadAll(ag, dt) {
@@ -825,6 +834,9 @@
 
       const rRaw = localStorage.getItem(pk(ag, "rates"));
       const rates = rRaw ? { ...DEF_RATES, ...JSON.parse(rRaw) } : { ...DEF_RATES };
+
+      const bRaw = localStorage.getItem(pk(ag, "buy_rates"));
+      const buyRates = bRaw ? { ...DEF_BUY_RATES, ...JSON.parse(bRaw) } : { ...DEF_BUY_RATES };
 
       const dRaw = localStorage.getItem(pk(ag, `day::${dt}`));
       const day = dRaw ? JSON.parse(dRaw) : {
@@ -842,7 +854,7 @@
       };
       day.main = day.main || { receive: {}, delivery: {} };
 
-      return { sec, rates, day };
+      return { sec, rates, buyRates, day };
     }
 
     function saveSec(ag, sec) {
@@ -855,8 +867,12 @@
       try { localStorage.setItem(pk(ag, "sync"), String(Date.now())); } catch (e) {}
     }
 
-    function saveRatesStore(ag, rates) {
+    function saveRatesStore(ag, rates, buyRates) {
       localStorage.setItem(pk(ag, "rates"), JSON.stringify(rates));
+      if (buyRates) {
+        localStorage.setItem(pk(ag, "buy_rates"), JSON.stringify(buyRates));
+      }
+      try { localStorage.setItem(pk(ag, "sync"), String(Date.now())); } catch (e) {}
     }
 
     function initSelects() {
@@ -1131,11 +1147,19 @@
       drawMainStats(st);
     }
 
-    function getRateForItem(rates, item) {
-      if (item === "14.2 কেজি") {
-        return Number(rates["14.2 কেজি (বিক্রয় রেট A)"] || 0);
-      }
-      return Number(rates[item] || 0);
+    function getSellRateKeyForItem(item) {
+      if (item === "14.2 কেজি") return "14.2 কেজি (বিক্রয় রেট A)";
+      return item;
+    }
+
+    function getSellRateForItem(rates, item) {
+      const key = getSellRateKeyForItem(item);
+      return Number(rates[key] || 0);
+    }
+
+    function getBuyRateForItem(buyRates, item) {
+      const key = getSellRateKeyForItem(item);
+      return Number(buyRates[key] || buyRates[item] || 0);
     }
 
     function drawMainStats(st) {
@@ -1145,6 +1169,7 @@
       let recTot = 0;
       let delTot = 0;
       let revTot = 0;
+      let profitTot = 0;
 
       const recMap = {};
       Object.entries(st.day.main.receive || {}).forEach(([kKey, q]) => {
@@ -1159,12 +1184,15 @@
       Object.entries(st.day.main.delivery || {}).forEach(([kKey, q]) => {
         const n = Number(q || 0);
         const [who, item] = kKey.split("__");
-        const rate = getRateForItem(st.rates, item);
-        const amt = n * rate;
+        const sellRate = getSellRateForItem(st.rates, item);
+        const buyRate = getBuyRateForItem(st.buyRates, item);
+        const amt = n * sellRate;
+        const profit = n * (sellRate - buyRate);
         delTot += n;
         revTot += amt;
+        profitTot += profit;
         delMap[item] = (delMap[item] || 0) + n;
-        salesList.push({ who, item, n, amt });
+        salesList.push({ who, item, n, amt, profit });
       });
 
       document.getElementById("tbodyStockSummary").innerHTML = STOCK_ITEMS.map(item => {
@@ -1190,6 +1218,9 @@
       document.getElementById("numOpening").textContent = opTot;
       document.getElementById("numRecDel").textContent = `${recTot} / ${delTot}`;
       document.getElementById("numRev").textContent = `₹${revTot.toLocaleString("en-IN")}`;
+      if (document.getElementById("numProfit")) {
+        document.getElementById("numProfit").textContent = `লাভ: ₹${profitTot.toLocaleString("en-IN")}`;
+      }
 
       document.getElementById("tbodyFinalSales").innerHTML = salesList.length
         ? salesList.map(s => `
@@ -1198,28 +1229,50 @@
               <td>${esc(s.item)}</td>
               <td>${s.n}</td>
               <td>₹${s.amt.toLocaleString("en-IN")}</td>
+              <td>₹${s.profit.toLocaleString("en-IN")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="4" class="muted">১০০% মিলে যাওয়া বিক্রয় নেই।</td></tr>`;
+        : `<tr><td colspan="5" class="muted">১০০% মিলে যাওয়া বিক্রয় নেই।</td></tr>`;
     }
 
-    function drawRatesForm(rates) {
-      document.getElementById("gridRates").innerHTML = RATE_KEYS.map((item, idx) => `
-        <div>
-          <label for="rf_${idx}">${esc(item)} (₹)</label>
-          <input id="rf_${idx}" data-item="${esc(item)}" type="number" min="0" value="${Number(rates[item] || 0)}" />
-        </div>
-      `).join("");
+    function drawRatesForm(rates, buyRates) {
+      document.getElementById("gridRates").innerHTML = RATE_KEYS.map((item, idx) => {
+        const sVal = Number((rates && rates[item]) || 0);
+        const bVal = Number((buyRates && buyRates[item]) || 0);
+        return `
+          <div class="rate-item-card">
+            <div class="rate-item-title">${esc(item)}</div>
+            <div class="grid-2">
+              <div>
+                <label for="rf_sell_${idx}">বিক্রয় রেট (₹)</label>
+                <input id="rf_sell_${idx}" data-kind="sell" data-item="${esc(item)}" type="number" min="0" value="${sVal}" />
+              </div>
+              <div>
+                <label for="rf_buy_${idx}">ক্রয় রেট (₹)</label>
+                <input id="rf_buy_${idx}" data-kind="buy" data-item="${esc(item)}" type="number" min="0" value="${bVal}" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     function saveRates() {
       if (!sess || sess.role !== "owner") return;
-      const next = {};
+      const nextSell = {};
+      const nextBuy = {};
       document.querySelectorAll("#gridRates input[data-item]").forEach(inp => {
-        next[inp.getAttribute("data-item")] = Number(inp.value || 0);
+        const item = inp.getAttribute("data-item");
+        const kind = inp.getAttribute("data-kind");
+        const val = Math.max(0, Number(inp.value || 0));
+        if (kind === "buy") {
+          nextBuy[item] = val;
+        } else {
+          nextSell[item] = val;
+        }
       });
-      saveRatesStore(sess.agency, next);
-      setNotice("msgRates", "রেট লোকাল স্টোরেজে সেভ হয়েছে।", "ok");
+      saveRatesStore(sess.agency, nextSell, nextBuy);
+      setNotice("msgRates", "বিক্রয় রেট ও ক্রয় রেট লোকাল স্টোরেজে সেভ হয়েছে।", "ok");
       renderMobile();
     }
 
@@ -1250,6 +1303,7 @@
         date: sess.date,
         sec: st.sec,
         rates: st.rates,
+        buyRates: st.buyRates,
         day: st.day,
         exportedAt: new Date().toISOString()
       };
@@ -1269,7 +1323,7 @@
         const ag = parsed.agency || sess.agency;
         const dt = parsed.date || sess.date;
         if (parsed.sec) saveSec(ag, parsed.sec);
-        if (parsed.rates) saveRatesStore(ag, parsed.rates);
+        if (parsed.rates || parsed.buyRates) saveRatesStore(ag, parsed.rates || DEF_RATES, parsed.buyRates || DEF_BUY_RATES);
         if (parsed.day) saveDay(ag, dt, parsed.day);
         setNotice("msgBackup", "ব্যাকআপ ডেটা লোকাল স্টোরেজে রিস্টোর হয়েছে।", "ok");
         renderMobile();
@@ -1332,7 +1386,7 @@
         drawMatch(st.day);
         drawOpeningForm(st.day);
         drawMainStats(st);
-        drawRatesForm(st.rates);
+        drawRatesForm(st.rates, st.buyRates);
       } else {
         document.getElementById("secOwner").classList.add("hidden");
         document.getElementById("secStaff").classList.remove("hidden");
